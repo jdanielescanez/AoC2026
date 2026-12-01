@@ -14,9 +14,14 @@ fn main() {
         *acc.entry(id).or_insert(0) += 1;
         acc
     });
+    
     let mut ordered_vec = map.iter().collect::<Vec<(&u32, &i32)>>();
     ordered_vec.sort_by(|(_, counter1), (_, counter2)| counter2.cmp(counter1));
     let result1 = ordered_vec[..3].iter().map(|&(k, _)| k).product::<u32>();
 
-    println!("Result 1: {}", result1)
+    ordered_vec.reverse();
+    let result2 = ordered_vec[..3].iter().map(|&(k, _)| k).product::<u32>();
+
+    println!("Result 1: {}", result1);
+    println!("Result 2: {}", result2);
 }
