@@ -9,8 +9,7 @@ fn pair_distance(init: usize, end: usize) -> usize {
 }
 
 fn path_distance(path: &[usize]) -> usize {
-    path[..]
-        .windows(2)
+    path.windows(2)
         .map(|win| pair_distance(win[0], win[1]))
         .sum::<usize>()
 }
@@ -32,18 +31,24 @@ fn main() {
         .collect::<Vec<usize>>();
     let result1 = path_distance(&relative_distances[..]);
 
-    let map = relative_distances
+    let frecuencies = relative_distances
         .iter()
+        .skip(1) // initial_color
         .fold(HashMap::new(), |mut acc, distance| {
             *acc.entry(distance).or_insert(0) += 1;
             acc
         });
-    let largest_path = [0, 5, 4, 3, 2, 1]
+    let result2 = [0, 5, 4, 3, 2, 1]
         .iter()
-        .fold(Vec::<usize>::new(), |acc, &color| {
-            [acc, vec![color; *map.get(&color).unwrap_or(&0)]].concat()
-        });
-    let result2 = path_distance(&largest_path[..]);
+        .fold((0, 0), |(acc, prev_color), &color| {
+            if let Some(frecuency) = frecuencies.get(&color) {
+                let new_acc = acc + (frecuency - 1) * 6 + pair_distance(prev_color, color);
+                (new_acc, color)
+            } else {
+                (acc, prev_color)
+            }
+        })
+        .0;
 
     println!("Result 1: {}", result1);
     println!("Result 2: {}", result2);
