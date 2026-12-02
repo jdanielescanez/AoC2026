@@ -1,10 +1,18 @@
+use std::collections::HashMap;
 use std::fs;
 
-fn distance(init: usize, end: usize) -> usize {
+fn pair_distance(init: usize, end: usize) -> usize {
     let result = end
         .checked_sub(init)
         .unwrap_or((6 + end).checked_sub(init).unwrap() % 6);
     if result == 0 { 6 } else { result }
+}
+
+fn path_distance(path: &[usize]) -> usize {
+    path[..]
+        .windows(2)
+        .map(|win| pair_distance(win[0], win[1]))
+        .sum::<usize>()
 }
 
 fn main() {
@@ -22,11 +30,21 @@ fn main() {
         .chars()
         .map(|color| colors.iter().position(|&c| c == color).unwrap())
         .collect::<Vec<usize>>();
+    let result1 = path_distance(&relative_distances[..]);
 
-    let result1 = relative_distances[..]
-        .windows(2)
-        .map(|win| distance(win[0], win[1]))
-        .sum::<usize>();
+    let map = relative_distances
+        .iter()
+        .fold(HashMap::new(), |mut acc, distance| {
+            *acc.entry(distance).or_insert(0) += 1;
+            acc
+        });
+    let largest_path = [0, 5, 4, 3, 2, 1]
+        .iter()
+        .fold(Vec::<usize>::new(), |acc, &color| {
+            [acc, vec![color; *map.get(&color).unwrap_or(&0)]].concat()
+        });
+    let result2 = path_distance(&largest_path[..]);
 
     println!("Result 1: {}", result1);
+    println!("Result 2: {}", result2);
 }
