@@ -8,8 +8,6 @@ use std::{
 type Position = (usize, usize);
 type SparseForest = HashSet<Position>;
 static SPARSE_FOREST: OnceLock<SparseForest> = OnceLock::new();
-type DistanceMap = HashMap<(Position, Position), usize>;
-static DISTANCES: OnceLock<DistanceMap> = OnceLock::new();
 
 fn count_position_squares(i: usize, j: usize) -> usize {
     let sparse_forest = SPARSE_FOREST.get().unwrap();
@@ -47,26 +45,6 @@ fn main() {
             .collect::<SparseForest>();
     SPARSE_FOREST.set(sparse_forest.clone()).unwrap();
 
-    let sparse_forest_list = &sparse_forest
-        .clone()
-        .into_iter()
-        .collect::<Vec<(usize, usize)>>()[..];
-    let counter_by_distance = sparse_forest_list
-        .iter()
-        .enumerate()
-        .flat_map(|(i, &first_pos)| {
-            sparse_forest_list[i + 1..].iter().map(move |&second_pos| {
-                ((first_pos, distance(&first_pos, &second_pos)), second_pos)
-            })
-        })
-        .fold(
-            HashMap::<(Position, usize), HashSet<Position>>::new(),
-            |mut acc, (key, value)| {
-                acc.entry(key).or_default().insert(value);
-                acc
-            },
-        );
-
     let size = SPARSE_FOREST.get().unwrap().len();
     let diagonal_inits = (0..size)
         .flat_map(|i| [(i, 0), (0, i)])
@@ -85,9 +63,59 @@ fn main() {
         })
         .sum::<usize>();
 
-    let result2 = dbg!(counter_by_distance)
+    let mut sparse_forest_list = sparse_forest
+        .clone()
+        .into_iter()
+        .collect::<Vec<(usize, usize)>>();
+    sparse_forest_list.sort();
+    let sparse_forest_list = dbg!(&sparse_forest_list[..]);
+    let counter_by_distance = sparse_forest_list
         .iter()
-        .map(|x| x.1.len() / 3)
+        .enumerate()
+        .flat_map(|(i, &first_pos)| {
+            sparse_forest_list[i + 1..].iter().map(move |&second_pos| {
+                ((first_pos, distance(&first_pos, &second_pos)), second_pos)
+            })
+        })
+        .fold(
+            HashMap::<(Position, usize), HashSet<Position>>::new(),
+            |mut acc, (key, value)| {
+                acc.entry(key).or_default().insert(value);
+                acc
+            },
+        );
+
+    let result2 = counter_by_distance
+        .iter()
+        .map(|((init, dis), ends)| {
+            let corner_canditates = &ends
+                .iter()
+                .map(|end| (end, counter_by_distance.get(&(*end, *dis))))
+                .filter_map(|(end, counter_opt)| counter_opt.map(|counter| (end, counter)))
+                .collect::<Vec<(&Position, &HashSet<_>)>>()[..];
+            let size = corner_canditates.len();
+            dbg!(
+                ((0..size)
+                    .flat_map(|i| {
+                        (i + 1..size).map(move |j| {
+                            dbg!(corner_canditates[i].1)
+                                .intersection(dbg!(corner_canditates[j].1))
+                                .filter(|candidate| {
+                                    dbg!(distance(candidate, init)) >= dbg!(*dis)
+                                        && dbg!(distance(
+                                            corner_canditates[i].0,
+                                            corner_canditates[j].0
+                                        )) >= dbg!(*dis)
+                                })
+                                .count()
+                                > 0
+                        })
+                    })
+                    .filter(|&x| x)
+                    .count()
+                    > 0) as usize
+            )
+        })
         .sum::<usize>();
 
     println!("Result part 1: {}", result1);
