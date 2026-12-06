@@ -22,7 +22,7 @@ fn count_position_squares(i: usize, j: usize) -> usize {
 }
 
 fn distance((i, j): &Position, (k, l): &Position) -> usize {
-    i.abs_diff(*k) + j.abs_diff(*l)
+    i.abs_diff(*k).pow(2) + j.abs_diff(*l).pow(2)
 }
 
 fn main() {
@@ -68,7 +68,7 @@ fn main() {
         .into_iter()
         .collect::<Vec<(usize, usize)>>();
     sparse_forest_list.sort();
-    let sparse_forest_list = dbg!(&sparse_forest_list[..]);
+    let sparse_forest_list = &sparse_forest_list[..];
     let counter_by_distance = sparse_forest_list
         .iter()
         .enumerate()
@@ -94,27 +94,26 @@ fn main() {
                 .filter_map(|(end, counter_opt)| counter_opt.map(|counter| (end, counter)))
                 .collect::<Vec<(&Position, &HashSet<_>)>>()[..];
             let size = corner_canditates.len();
-            dbg!(
-                ((0..size)
-                    .flat_map(|i| {
-                        (i + 1..size).map(move |j| {
-                            dbg!(corner_canditates[i].1)
-                                .intersection(dbg!(corner_canditates[j].1))
-                                .filter(|candidate| {
-                                    dbg!(distance(candidate, init)) >= dbg!(*dis)
-                                        && dbg!(distance(
-                                            corner_canditates[i].0,
-                                            corner_canditates[j].0
-                                        )) >= dbg!(*dis)
-                                })
-                                .count()
-                                > 0
+
+            (0..size)
+                .flat_map(|i| {
+                    (i + 1..size)
+                        // 90º
+                        .filter(move |&j| {
+                            let scalar_product = (corner_canditates[i].0.0 as i32 - init.0 as i32)
+                                * (corner_canditates[j].0.0 as i32 - init.0 as i32)
+                                + (corner_canditates[i].0.1 as i32 - init.1 as i32)
+                                    * (corner_canditates[j].0.1 as i32 - init.1 as i32);
+                            scalar_product == 0
                         })
-                    })
-                    .filter(|&x| x)
-                    .count()
-                    > 0) as usize
-            )
+                        .map(move |j| {
+                            corner_canditates[i]
+                                .1
+                                .intersection(corner_canditates[j].1)
+                                .count()
+                        })
+                })
+                .sum::<usize>()
         })
         .sum::<usize>();
 
