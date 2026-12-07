@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::iter::repeat_n;
 
@@ -10,8 +10,8 @@ struct FancyMicrowave {
 }
 
 impl FancyMicrowave {
-    pub fn new() -> FancyMicrowave {
-        FancyMicrowave { cook_time: 0 }
+    pub fn new(cook_time: u32) -> FancyMicrowave {
+        FancyMicrowave { cook_time }
     }
 
     fn input(&mut self, value: u32) {
@@ -95,12 +95,47 @@ fn main() {
     let result1 = (0..=3)
         .flat_map(|k| repeat_n(microwave_instructions.iter(), k).multi_cartesian_product())
         .map(|combination| {
-            let mut fancy_microwave = FancyMicrowave::new();
+            let mut fancy_microwave = FancyMicrowave::new(0);
             fancy_microwave.run_program(&combination.into_iter().join(" "))
         })
         .collect::<HashSet<u32>>()
         .iter()
         .sum::<u32>();
 
+    let mut memory = HashMap::<(u32, &str), u32>::new();
+    let mut news = HashSet::from([0_u32]);
+    let mut previous_results = HashSet::from([0_u32]);
+    while !news.is_empty() {
+        let mut next_news = HashSet::new();
+
+        news.iter().for_each(|&initial_value| {
+            microwave_instructions.iter().for_each(|&instruction| {
+                if !memory.keys().contains(&(initial_value, instruction)) {
+                    let mut fancy_microwave = FancyMicrowave::new(initial_value);
+                    let result = fancy_microwave.run_program(instruction);
+                    let result = if result.checked_ilog10().unwrap_or(1) > 3 {
+                        initial_value
+                    } else {
+                        result
+                    };
+                    memory.insert((initial_value, instruction), result);
+                    if !previous_results.contains(&result) {
+                        next_news.insert(result);
+                        previous_results.insert(result);
+                    }
+                }
+            });
+        });
+
+        news = next_news;
+    }
+
+    let result2 = memory
+        .values()
+        .collect::<HashSet<&u32>>()
+        .into_iter()
+        .sum::<u32>();
+
     println!("Result 1: {}", result1);
+    println!("Result 2: {}", result2);
 }
