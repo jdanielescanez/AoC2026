@@ -30,4 +30,7 @@ fn main() {
 
     let result1 = barcodes.map(get_number_of_instructions).sum::<usize>();
     println!("Result 1: {}", result1);
+
+    let result2 = get_number_of_instructions(&barcodes_string.replace('\n', ""));
+    println!("Result 2: {}", result2);
 }
