@@ -2,19 +2,19 @@ use std::collections::HashMap;
 use std::fs;
 use std::sync::OnceLock;
 
-type PositionId = String;
+type Id = String;
 type Position = (i32, i32);
-type InstructionTable = HashMap<PositionId, LocationType>;
+type InstructionTable = HashMap<Id, Vec<Instruction>>;
 static INSTRUCTION_TABLE: OnceLock<InstructionTable> = OnceLock::new();
 
-#[derive(Debug, PartialEq)]
-enum LocationType {
+#[derive(Debug, PartialEq, Eq, Clone, PartialOrd, Ord)]
+enum Instruction {
     Absolute(Position),
-    Relative(Position, PositionId),
-    Between(PositionId, PositionId),
+    Relative(Position, Id),
+    Between(Id, Id),
 }
 
-fn parse_instruction(instruction: &str) -> (PositionId, LocationType) {
+fn parse_instruction(instruction: &str) -> Vec<(Id, Instruction)> {
     if instruction.contains(" is at ") {
         let splitted = instruction.split(" is at ").collect::<Vec<&str>>();
         let position_id = splitted[0];
@@ -22,10 +22,10 @@ fn parse_instruction(instruction: &str) -> (PositionId, LocationType) {
             .split(',')
             .map(|x| x.parse::<i32>().unwrap())
             .collect::<Vec<i32>>();
-        return (
+        return vec![(
             position_id.to_string(),
-            LocationType::Absolute((position[0], position[1])),
-        );
+            Instruction::Absolute((position[0], position[1])),
+        )];
     }
     if instruction.contains(" from ") {
         let splitted = instruction.split(" from ").collect::<Vec<&str>>();
@@ -36,41 +36,52 @@ fn parse_instruction(instruction: &str) -> (PositionId, LocationType) {
             .split(',')
             .map(|x| x.parse::<i32>().unwrap())
             .collect::<Vec<i32>>();
-        return (
-            main_id.to_string(),
-            LocationType::Relative((position[0], position[1]), position_id.to_string()),
-        );
+        return vec![
+            (
+                main_id.to_string(),
+                Instruction::Relative((position[0], position[1]), position_id.to_string()),
+            ),
+            (
+                position_id.to_string(),
+                Instruction::Relative((-position[0], -position[1]), main_id.to_string()),
+            ),
+        ];
     }
     if instruction.contains(" is between ") {
         let splitted = instruction.split(" is between ").collect::<Vec<&str>>();
         let main_id = splitted[0];
         let ids = splitted[1].split(" and ").collect::<Vec<&str>>();
-        return (
+        return vec![(
             main_id.to_string(),
-            LocationType::Between(ids[0].to_string(), ids[1].to_string()),
-        );
+            Instruction::Between(ids[0].to_string(), ids[1].to_string()),
+        )];
     }
     unreachable!("An instruction must be of a valid type")
 }
 
 fn find_position(objective: &str) -> Position {
-    let location_instructions = INSTRUCTION_TABLE.get().unwrap();
-    let next_step = location_instructions.get(&objective.to_string()).unwrap();
-    match next_step {
-        LocationType::Absolute(position) => *position,
-        LocationType::Relative(displacement, position_id) => {
-            let position = find_position(position_id);
-            (position.0 + displacement.0, position.1 + displacement.1)
-        }
-        LocationType::Between(position_id1, position_id2) => {
-            let position1 = find_position(position_id1);
-            let position2 = find_position(position_id2);
-            (
-                (position1.0 + position2.0) / 2,
-                (position1.1 + position2.1) / 2,
-            )
-        }
-    }
+    INSTRUCTION_TABLE
+        .get()
+        .unwrap()
+        .get(&objective.to_string())
+        .unwrap()
+        .iter()
+        .map(|next_step| match next_step {
+            Instruction::Absolute(position) => *position,
+            Instruction::Relative(displacement, position_id) => {
+                let position = find_position(dbg!(position_id));
+                (position.0 + displacement.0, position.1 + displacement.1)
+            }
+            Instruction::Between(position_id1, position_id2) => {
+                let position1 = find_position(position_id1);
+                let position2 = find_position(position_id2);
+                (
+                    (position1.0 + position2.0) / 2,
+                    (position1.1 + position2.1) / 2,
+                )
+            }
+        })
+        .collect::<Vec<Position>>()[0]
 }
 
 fn main() {
@@ -83,12 +94,27 @@ fn main() {
 
     let location_instructions = location_instructions
         .split('\n')
-        .map(parse_instruction)
-        .collect::<InstructionTable>();
+        .flat_map(parse_instruction)
+        .collect::<Vec<(Id, Instruction)>>();
+    let location_instructions = location_instructions.into_iter().fold(
+        InstructionTable::new(),
+        |mut acc, (position_id, loc)| {
+            acc.entry(position_id)
+                .and_modify(|v| {
+                    v.push(loc.clone());
+                    v.sort()
+                })
+                .or_insert(vec![loc]);
+            acc
+        },
+    );
     INSTRUCTION_TABLE.set(location_instructions).unwrap();
 
     let result1 = find_position("SHOVEL");
     println!("Result part 1: {:?}", result1);
+
+    let result2 = find_position("X");
+    println!("Result part 2: {:?}", result2);
 }
 
 #[cfg(test)]
@@ -109,31 +135,31 @@ mod tests {
         ];
         let result = text
             .into_iter()
-            .map(parse_instruction)
-            .collect::<Vec<(PositionId, LocationType)>>();
+            .flat_map(parse_instruction)
+            .collect::<Vec<(Id, Instruction)>>();
         let expected = vec![
-            ("A".to_string(), LocationType::Absolute((10606, 13707))),
+            ("A".to_string(), Instruction::Absolute((10606, 13707))),
             (
                 "B".to_string(),
-                LocationType::Relative((17, -161), "A".to_string()),
+                Instruction::Relative((17, -161), "A".to_string()),
             ),
             (
                 "C".to_string(),
-                LocationType::Relative((-91, 60), "D".to_string()),
+                Instruction::Relative((-91, 60), "D".to_string()),
             ),
-            ("E".to_string(), LocationType::Absolute((10379, 13888))),
+            ("E".to_string(), Instruction::Absolute((10379, 13888))),
             (
                 "G".to_string(),
-                LocationType::Relative((0, 0), "H".to_string()),
+                Instruction::Relative((0, 0), "H".to_string()),
             ),
             (
                 "SHOVEL".to_string(),
-                LocationType::Between("F".to_string(), "C".to_string()),
+                Instruction::Between("F".to_string(), "C".to_string()),
             ),
-            ("F".to_string(), LocationType::Absolute((9960, 13817))),
+            ("F".to_string(), Instruction::Absolute((9960, 13817))),
             (
                 "D".to_string(),
-                LocationType::Between("E".to_string(), "B".to_string()),
+                Instruction::Between("E".to_string(), "B".to_string()),
             ),
         ];
         assert_eq!(result, expected);
