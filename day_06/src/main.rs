@@ -42,9 +42,7 @@ fn find_center(conections: &HashMap<usize, HashSet<usize>>) -> usize {
         .fold(
             (first_corner, neighbours),
             |(current_diagonal, neighbours), _| {
-                // TODO: Delete sort?
-                let mut neighbours_vec = neighbours.iter().collect::<Vec<&usize>>();
-                neighbours_vec.sort();
+                let neighbours_vec = neighbours.iter().collect::<Vec<&usize>>();
                 let [first_neighbour, second_neighbour] = [neighbours_vec[0], neighbours_vec[1]];
                 let current_set = HashSet::from([current_diagonal]);
                 let intersection = conections
@@ -68,27 +66,50 @@ fn find_center(conections: &HashMap<usize, HashSet<usize>>) -> usize {
         .0
 }
 
-fn build_grid(conections: &HashMap<usize, HashSet<usize>>) -> HashMap<Position, usize> {
-    let size = conections.len().isqrt();
+fn build_grid(all_conections: &HashMap<usize, HashSet<usize>>) -> HashMap<Position, usize> {
+    let size = all_conections.len().isqrt();
     let mut result = HashMap::new();
 
-    let mut conections = conections.clone();
+    let mut conections = all_conections.clone();
+    let corners = conections
+        .clone()
+        .into_iter()
+        .filter(|(_, neigbours)| neigbours.len() == 2)
+        .collect::<Vec<(usize, HashSet<usize>)>>();
+    let mut first_corner = corners[0].0;
+
     for k in 0..size / 2 {
         let corners = conections
-            .iter()
-            .filter(|&(_, neigbours)| neigbours.len() == 2)
-            .collect::<Vec<(&usize, &HashSet<usize>)>>();
-        let &first_corner = corners[0].0;
-        let neighbours = corners[0].1.clone();
-
+            .clone()
+            .into_iter()
+            .filter(|(_, neigbours)| neigbours.len() == 2)
+            .collect::<Vec<(usize, HashSet<usize>)>>();
         // First element
         let (mut i, mut j) = (0, 0);
         result.insert((i + k, j + k), first_corner);
 
-        let mut current_neighbours = &neighbours;
+        let mut current_neighbours = conections.get(&first_corner).unwrap();
+
+        // Second element in inner layers
+        if k > 0 {
+            j += 1;
+            let next_neighbour = current_neighbours
+                .iter()
+                .find(|neighbour| {
+                    conections[neighbour].len() == 3
+                        && !result.values().any(|v| v == *neighbour)
+                        && all_conections[neighbour]
+                            .iter()
+                            .any(|a| a == result.get(&(i + k - 1, j + k)).unwrap())
+                })
+                .unwrap();
+            current_neighbours = &conections[next_neighbour];
+            result.insert((i + k, j + k), *next_neighbour);
+        }
+
         // First row
         while !corners.iter().any(|(corner, _)| {
-            current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+            current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
         }) {
             j += 1;
             let next_neighbour = current_neighbours
@@ -104,16 +125,16 @@ fn build_grid(conections: &HashMap<usize, HashSet<usize>>) -> HashMap<Position, 
         let next_neighbour = corners
             .iter()
             .find(|(corner, _)| {
-                current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+                current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
             })
             .unwrap()
             .0;
-        current_neighbours = &conections[next_neighbour];
-        result.insert((i + k, j + k), *next_neighbour);
+        current_neighbours = &conections[&next_neighbour];
+        result.insert((i + k, j + k), next_neighbour);
 
         // Last column
         while !corners.iter().any(|(corner, _)| {
-            current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+            current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
         }) {
             i += 1;
             let next_neighbour = current_neighbours
@@ -129,16 +150,16 @@ fn build_grid(conections: &HashMap<usize, HashSet<usize>>) -> HashMap<Position, 
         let next_neighbour = corners
             .iter()
             .find(|(corner, _)| {
-                current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+                current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
             })
             .unwrap()
             .0;
-        current_neighbours = &conections[next_neighbour];
-        result.insert((i + k, j + k), *next_neighbour);
+        current_neighbours = &conections[&next_neighbour];
+        result.insert((i + k, j + k), next_neighbour);
 
         // Last row
         while !corners.iter().any(|(corner, _)| {
-            current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+            current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
         }) {
             j -= 1;
             let next_neighbour = current_neighbours
@@ -154,16 +175,16 @@ fn build_grid(conections: &HashMap<usize, HashSet<usize>>) -> HashMap<Position, 
         let next_neighbour = corners
             .iter()
             .find(|(corner, _)| {
-                current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+                current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
             })
             .unwrap()
             .0;
-        current_neighbours = &conections[next_neighbour];
-        result.insert((i + k, j + k), *next_neighbour);
+        current_neighbours = &conections[&next_neighbour];
+        result.insert((i + k, j + k), next_neighbour);
 
         // First column
         while !corners.iter().any(|(corner, _)| {
-            current_neighbours.contains(&corner) && !result.values().any(|v| v == *corner)
+            current_neighbours.contains(&corner) && !result.values().any(|v| v == corner)
         }) {
             i -= 1;
             if i == 0 {
@@ -178,9 +199,26 @@ fn build_grid(conections: &HashMap<usize, HashSet<usize>>) -> HashMap<Position, 
             current_neighbours = &conections[next_neighbour];
             result.insert((i + k, j + k), *next_neighbour);
         }
+
+        let next_neighbour = *result.get(&(k, k)).unwrap();
+        let neighbours_vec = conections[&next_neighbour].iter().collect::<Vec<&usize>>();
+        let [first_neighbour, second_neighbour] = [neighbours_vec[0], neighbours_vec[1]];
+        let current_set = HashSet::from([next_neighbour]);
+        let intersection = conections
+            .get(first_neighbour)
+            .unwrap()
+            .intersection(conections.get(second_neighbour).unwrap())
+            .copied()
+            .collect::<HashSet<usize>>();
+        first_corner = intersection
+            .difference(&current_set)
+            .copied()
+            .collect::<Vec<usize>>()[0];
+
         conections =
             erase_border_conections(&result.values().collect::<Vec<&usize>>(), &conections);
     }
+
     result.insert(
         (size / 2, size / 2),
         conections.keys().map(|x| *x).collect::<Vec<usize>>()[0],
@@ -226,17 +264,24 @@ fn rotate(grid: &HashMap<(usize, usize), usize>) -> HashMap<(usize, usize), usiz
         })
 }
 
-fn impose_restrictions(grid: &HashMap<(usize, usize), usize>) -> HashMap<(usize, usize), usize> {
+fn impose_restrictions(
+    grid: &HashMap<(usize, usize), usize>,
+    (position_1_abs, position_2_abs, position_3_abs): (Position, Position, Position),
+) -> HashMap<(usize, usize), usize> {
     let mut result = grid.clone();
     for _ in 0..2 {
-        for _ in 0..5 {
+        for _ in 0..4 {
             let position_1 = result.iter().find(|&(_, &value)| value == 1).unwrap().0;
             let position_2 = result.iter().find(|&(_, &value)| value == 2).unwrap().0;
             let position_3 = result.iter().find(|&(_, &value)| value == 3).unwrap().0;
-            let is_right_distance_12 = position_1.0 as i32 - position_2.0 as i32 == 47 - 29
-                && position_1.1 as i32 - position_2.1 as i32 == 30 - 59;
-            let is_right_distance_23 = position_2.0 as i32 - position_3.0 as i32 == 29 - 56
-                && position_2.1 as i32 - position_3.1 as i32 == 59 - 35;
+            let is_right_distance_12 = position_1.0 as i32 - position_2.0 as i32
+                == position_1_abs.0 as i32 - position_2_abs.0 as i32
+                && position_1.1 as i32 - position_2.1 as i32
+                    == position_1_abs.1 as i32 - position_2_abs.1 as i32;
+            let is_right_distance_23 = position_2.0 as i32 - position_3.0 as i32
+                == position_2_abs.0 as i32 - position_3_abs.0 as i32
+                && position_2.1 as i32 - position_3.1 as i32
+                    == position_2_abs.1 as i32 - position_3_abs.1 as i32;
 
             if is_right_distance_12 && is_right_distance_23 {
                 return result;
@@ -251,8 +296,11 @@ fn impose_restrictions(grid: &HashMap<(usize, usize), usize>) -> HashMap<(usize,
     unreachable!("");
 }
 
-fn find_objective(grid: &HashMap<(usize, usize), usize>) -> Position {
-    let objective = 2026;
+fn find_objective(
+    grid: &HashMap<(usize, usize), usize>,
+    position_1_abs: Position,
+    objective: usize,
+) -> Position {
     let position_1 = grid.iter().find(|&(_, &value)| value == 1).unwrap().0;
     let position_2026 = grid
         .into_iter()
@@ -265,8 +313,8 @@ fn find_objective(grid: &HashMap<(usize, usize), usize>) -> Position {
     );
 
     (
-        (47 + relative_position_1_2026.0) as usize,
-        (30 + relative_position_1_2026.1) as usize,
+        (position_1_abs.0 as i32 + relative_position_1_2026.0) as usize,
+        (position_1_abs.1 as i32 + relative_position_1_2026.1) as usize,
     )
 }
 
@@ -282,9 +330,10 @@ fn main() {
     let result1 = find_center(&conections);
     println!("Result part 1: {}", result1);
 
+    let abs_positions = ((47, 30), (29, 59), (56, 35));
     let grid = build_grid(&conections);
-    let grid = impose_restrictions(&grid);
-    let result2 = find_objective(&grid);
+    let grid = impose_restrictions(&grid, abs_positions);
+    let result2 = find_objective(&grid, abs_positions.0, 2026);
     println!("Result part 2: {},{}", result2.0, result2.1);
 }
 
@@ -316,5 +365,16 @@ mod tests {
         let conections = parse_input(text);
         let result = find_center(&conections);
         assert_eq!(result, 6);
+    }
+
+    #[test]
+    fn seven() {
+        let text = "7-8\n6-9,8\n1-4,6\n5-7,6,2\n9-2,4\n3-1\n8-3";
+        let conections = parse_input(text);
+        let abs_positions = ((11, 20), (10, 22), (12, 20));
+        let grid = build_grid(&conections);
+        let grid = impose_restrictions(&grid, abs_positions);
+        let result = find_objective(&grid, abs_positions.0, 7);
+        assert_eq!(result, (12, 22));
     }
 }
